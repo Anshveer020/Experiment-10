@@ -20,12 +20,17 @@ const QuestionSchema = new mongoose.Schema({
   },
   difficulty: {
     type: Number,
-    required: true, // e.g., 1 (easy) to 5 (hard)
+    required: true, // Difficulty is a number (1=easy, 5=hard)
   },
   explanation: {
     type: String,
-    required: true,
+    required: true, // Used for remediation feedback
+  },
+  date: {
+    type: Date,
+    default: Date.now,
   },
 });
+
 
 export default mongoose.model('Question', QuestionSchema);

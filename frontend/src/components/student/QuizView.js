@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import api from '../../utils/api';
 
 const QuizView = ({ onQuizFinish }) => {
   const [currentQuestion, setCurrentQuestion] = useState(null);
+  const [nextQuestionBuffer, setNextQuestionBuffer] = useState(null);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
-  const [feedback, setFeedback] = useState(null); // { isCorrect, explanation, correctAnswerIndex }
+  const [feedback, setFeedback] = useState(null);
   const [loading, setLoading] = useState(true);
   const [quizOver, setQuizOver] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    // Fetch the first question
     const startQuiz = async () => {
       try {
         setLoading(true);
-        setError('');
-        const res = await api.get('/api/quiz/start');
+        const res = await api.get('/quiz/start');
         if (res.data.quizOver) {
           setQuizOver(true);
         } else {
@@ -30,138 +30,196 @@ const QuizView = ({ onQuizFinish }) => {
     startQuiz();
   }, []);
 
-  const handleOptionChange = (index) => {
-    if (feedback) return; // Don't allow changing answer after submission
-    setSelectedAnswer(index);
-  };
-
   const handleSubmit = async () => {
     if (selectedAnswer === null) return;
+
     try {
-      setError('');
-      const res = await api.post('/api/quiz/submit', {
+      const res = await api.post('/quiz/submit', {
         questionId: currentQuestion._id,
         answerIndex: selectedAnswer,
       });
-      
+
       const { isCorrect, explanation, correctAnswerIndex, nextQuestion, quizOver } = res.data;
-      
+
       setFeedback({ isCorrect, explanation, correctAnswerIndex });
-      
+
       if (quizOver) {
         setQuizOver(true);
         setCurrentQuestion(null);
       } else {
-        // We store the next question in a temporary state
-        // and wait for the user to click "Next"
-        setCurrentQuestion(nextQuestion);
+        setNextQuestionBuffer(nextQuestion);
       }
 
     } catch (err) {
       setError(err.response?.data?.msg || 'Failed to submit answer');
     }
   };
-  
+
   const handleNextQuestion = () => {
-      setSelectedAnswer(null);
-      setFeedback(null);
-      // The currentQuestion state already holds the next question
-  }
+    setCurrentQuestion(nextQuestionBuffer);
+    setNextQuestionBuffer(null);
+    setSelectedAnswer(null);
+    setFeedback(null);
+  };
 
   if (loading) {
-    return <div className="container text-center">Loading Quiz...</div>;
-  }
-  
-  if (error) {
-      return <div className="container text-center" style={{color: 'red'}}>
-          <h2>Error</h2>
-          <p>{error}</p>
-          <button className="btn btn-secondary" onClick={onQuizFinish}>Back to Dashboard</button>
+    return (
+      <div style={styles.center}>
+        <motion.div
+          animate={{ rotate: 360 }}
+          transition={{ repeat: Infinity, duration: 1 }}
+        >
+          🔄 Loading Quiz...
+        </motion.div>
       </div>
+    );
   }
 
   if (quizOver) {
     return (
-      <div className="container text-center">
-        <h2>Quiz Complete!</h2>
-        <p>You've finished all available topics. Great job!</p>
-        <button className="btn btn-primary" onClick={onQuizFinish}>
+      <div style={styles.center}>
+        <h2>🎉 Quiz Complete!</h2>
+        <button style={styles.button} onClick={onQuizFinish}>
           Back to Dashboard
         </button>
       </div>
     );
   }
 
-  if (!currentQuestion) {
-    return <div className="container text-center">No questions available.</div>;
-  }
+  if (!currentQuestion) return null;
+
+  const isLocked = !!feedback;
 
   return (
-    <div className="container quiz-container">
-      <div className="question-card">
-        <p className="text-sm" style={{color: '#555'}}>Topic: {currentQuestion.topic.name} (Difficulty: {currentQuestion.difficulty})</p>
-        <h3 className="question-text">{currentQuestion.text}</h3>
-        <ul className="options-list">
+    <div style={styles.container}>
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentQuestion._id}
+          initial={{ opacity: 0, x: 80 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -80 }}
+          transition={{ duration: 0.3 }}
+          style={styles.card}
+        >
+          <p style={styles.topic}>
+            {currentQuestion.topic.name} • {currentQuestion.difficulty}
+          </p>
+
+          <h3 style={styles.question}>{currentQuestion.text}</h3>
+
           {currentQuestion.options.map((option, index) => {
-            let itemClass = 'option-label';
-            if (feedback) {
-                if(index === feedback.correctAnswerIndex) {
-                    itemClass += ' correct';
-                } else if (index === selectedAnswer) {
-                    itemClass += ' incorrect';
-                }
-            } else if (index === selectedAnswer) {
-                itemClass += ' selected';
+            let bg = '#fff';
+
+            if (isLocked) {
+              if (index === feedback.correctAnswerIndex) bg = '#4caf50';
+              else if (index === selectedAnswer && !feedback.isCorrect) bg = '#f44336';
+            } else if (selectedAnswer === index) {
+              bg = '#ddd';
             }
 
             return (
-              <li key={index} className="option-item">
-                <label className={itemClass}>
-                  <input
-                    type="radio"
-                    name="option"
-                    value={index}
-                    checked={selectedAnswer === index}
-                    onChange={() => handleOptionChange(index)}
-                    disabled={!!feedback}
-                  />
-                  {option}
-                </label>
-              </li>
+              <motion.div
+                key={index}
+                whileHover={!isLocked ? { scale: 1.03 } : {}}
+                onClick={() => !isLocked && setSelectedAnswer(index)}
+                style={{ ...styles.option, background: bg }}
+              >
+                {option}
+              </motion.div>
             );
           })}
-        </ul>
-        
-        <div className="quiz-controls">
-            {!feedback && (
-                 <button 
-                    className="btn btn-primary" 
-                    onClick={handleSubmit}
-                    disabled={selectedAnswer === null}
-                >
-                    Submit
-                </button>
-            )}
-            {feedback && (
-                 <button 
-                    className="btn btn-success" 
-                    onClick={handleNextQuestion}
-                >
-                    Next Question
-                </button>
-            )}
-        </div>
 
-        {feedback && (
-          <div className={`feedback-box ${feedback.isCorrect ? 'correct' : 'incorrect'}`}>
-            <h4>{feedback.isCorrect ? 'Correct!' : 'Incorrect'}</h4>
-            <p>{feedback.explanation}</p>
+          <div style={{ marginTop: '1rem' }}>
+            {!isLocked ? (
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                style={styles.button}
+                onClick={handleSubmit}
+                disabled={selectedAnswer === null}
+              >
+                Submit
+              </motion.button>
+            ) : (
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                style={styles.button}
+                onClick={handleNextQuestion}
+              >
+                Next Question →
+              </motion.button>
+            )}
           </div>
-        )}
-        
-      </div>
+
+          {feedback && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              style={{
+                marginTop: '1rem',
+                padding: '10px',
+                borderRadius: '8px',
+                background: feedback.isCorrect ? '#4caf50' : '#f44336',
+                color: '#fff'
+              }}
+            >
+              <strong>{feedback.isCorrect ? 'Correct!' : 'Incorrect'}</strong>
+              <p>{feedback.explanation}</p>
+            </motion.div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 };
 
 export default QuizView;
+
+const styles = {
+  container: {
+    minHeight: '100vh',
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    background: 'linear-gradient(135deg, #667eea, #764ba2)',
+  },
+  card: {
+    background: 'rgba(255,255,255,0.1)',
+    backdropFilter: 'blur(10px)',
+    padding: '2rem',
+    borderRadius: '16px',
+    width: '400px',
+    color: '#fff',
+  },
+  question: {
+    marginBottom: '1rem',
+  },
+  option: {
+    padding: '10px',
+    borderRadius: '8px',
+    marginBottom: '10px',
+    cursor: 'pointer',
+    color: '#000',
+  },
+  button: {
+    padding: '10px 20px',
+    borderRadius: '8px',
+    border: 'none',
+    background: '#fff',
+    color: '#764ba2',
+    cursor: 'pointer',
+    fontWeight: 'bold',
+  },
+  topic: {
+    fontSize: '0.8rem',
+    opacity: 0.8,
+  },
+  center: {
+    height: '100vh',
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    color: '#fff',
+  }
+};

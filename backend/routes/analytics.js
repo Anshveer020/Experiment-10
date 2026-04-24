@@ -19,8 +19,8 @@ router.get('/overview', [auth, isInstructor], async (req, res) => {
         const progresses = await StudentProgress.find().populate('student', 'username');
         
         // Map topics for easy lookup
-        const topicMap = {};
-        topics.forEach(t => topicMap[t._id] = t.name);
+        // const topicMap = {}; // Not used in final code, kept original structure minimal
+        // topics.forEach(t => topicMap[t._id] = t.name);
 
         const overview = progresses.map(prog => {
             if (!prog.student) return null; // Handle case where student might be deleted
@@ -32,7 +32,7 @@ router.get('/overview', [auth, isInstructor], async (req, res) => {
                 if (prog.topicProgress.has(topicId)) {
                     masteryData[topic.name] = prog.topicProgress.get(topicId).masteryLevel;
                 } else {
-                    masteraData[topic.name] = 0; // Not started
+                    masteryData[topic.name] = 0; // FIXED: Changed masteraData to masteryData
                 }
             }
 
